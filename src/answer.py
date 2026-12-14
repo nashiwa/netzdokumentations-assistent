@@ -33,7 +33,7 @@ Source excerpts:
 
     client = OpenAI()
     response = client.responses.create(
-        model="gpt-5-mini",
+        model="gpt-6.1-terra",
         input=prompt,
     )
     answer = response.output_text.strip()

@@ -6,9 +6,10 @@ from openai import OpenAIError
 
 if __package__:
     from .answer import generate_answer
+    from .database import load_current_chunks
 else:
     from answer import generate_answer
-
+    from database import load_current_chunks
 
 def normalize_search_text(text):
     """Normalize German spellings for keyword matching."""
@@ -82,30 +83,19 @@ def build_evidence(top_chunks):
     return "\n\n".join(evidence_parts), allowed_citations
 
 def main():
-    project_root = Path(__file__).resolve().parent.parent
-    chunks_path = project_root / "data" / "processed" / "chunks.jsonl"
-    manifest_path = project_root / "data" / "demo" / "manifest.json"
+    selected_asset_id = input(
+        "Enter asset ID (e.g. S-104): "
+    ).strip().upper()
 
-    # Read one chunk from each non-empty line.
-    chunks = load_chunks(chunks_path)
-
-    selected_asset_id = input("Enter asset ID (e.g. S-140): ").strip().upper()
-
-    # Keep only chunks linked to the selected asset.
-    asset_chunks = filter_asset_chunks(chunks, selected_asset_id)
-
-    if not asset_chunks:
-        raise SystemExit(
-            f"No document chunks found for asset ID '{selected_asset_id}'."
-        )
-
-     # Use the manifest to keep only current documents.
-    documents = json.loads(manifest_path.read_text(encoding="utf-8"))
-    current_chunks = filter_current_chunks(asset_chunks, documents)
+    try:
+        current_chunks = load_current_chunks(selected_asset_id)
+    except ValueError as error:
+        raise SystemExit(str(error))
 
     if not current_chunks:
         raise SystemExit(
-            f"No current document chunks found for asset ID '{selected_asset_id}'."
+            f"No current document chunks found for asset ID "
+            f"'{selected_asset_id}'."
         )
 
     question = input("Enter your question: ").strip()
@@ -128,19 +118,26 @@ def main():
 
     try:
         answer = generate_answer(
-            question, selected_asset_id, evidence, allowed_citations
+            question,
+            selected_asset_id,
+            evidence,
+            allowed_citations,
         )
-    except OpenAIError:
+
+    except OpenAIError as error:
+        print(f"\nOpenAI error type: {type(error).__name__}")
+        print(f"Status code: {getattr(error, 'status_code', None)}")
+        print(f"Details: {error}")
+
         print("\nRetrieved excerpts:\n")
         print(evidence)
-        raise SystemExit(
-            "\nCould not generate an answer. Check the OpenAI connection or API setup."
-        )
+
+        raise SystemExit("\nCould not generate an answer.")
+
     except ValueError as error:
         raise SystemExit(str(error))
 
     print(f"\n{answer}")
-
 
 if __name__ == "__main__":
     main()
